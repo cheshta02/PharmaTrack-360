@@ -15,6 +15,7 @@ public class InMemoryDataStore {
     private final Map<String, Sensor> sensors = new ConcurrentHashMap<>();
     private final List<TemperatureReading> readings = new CopyOnWriteArrayList<>();
     private final List<TemperatureExcursion> excursions = new CopyOnWriteArrayList<>();
+    private final List<SensorFaultEvent> sensorFaultEvents = new CopyOnWriteArrayList<>();
 
     private final Map<String, Warehouse> warehouses = new ConcurrentHashMap<>();
     private final Map<String, WarehouseInventory> warehouseInventories = new ConcurrentHashMap<>();
@@ -53,6 +54,16 @@ public class InMemoryDataStore {
 
     public List<TemperatureExcursion> getExcursions() {
         return excursions;
+    }
+
+    public List<SensorFaultEvent> getSensorFaultEvents() {
+        return sensorFaultEvents;
+    }
+
+    public void addSensorFaultEvent(SensorFaultEvent faultEvent) {
+        if (faultEvent != null) {
+            sensorFaultEvents.add(faultEvent);
+        }
     }
 
     public Map<String, Warehouse> getWarehouses() {
@@ -97,6 +108,7 @@ public class InMemoryDataStore {
         sensors.clear();
         readings.clear();
         excursions.clear();
+        sensorFaultEvents.clear();
         warehouses.clear();
         warehouseInventories.clear();
         vehicles.clear();

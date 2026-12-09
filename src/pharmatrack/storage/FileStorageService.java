@@ -41,10 +41,11 @@ public class FileStorageService {
         saveList("trips.json", new ArrayList<>(store.getVehicleTrips().values()));
         saveList("readings.json", new ArrayList<>(store.getReadings()));
         saveList("excursions.json", new ArrayList<>(store.getExcursions()));
+        saveList("sensor_faults.json", new ArrayList<>(store.getSensorFaultEvents()));
         saveList("events.json", new ArrayList<>(store.getEvents()));
     }
 
-    public void loadAll(InMemoryDataStore store) throws IOException {
+    public void loadAll(InMemoryDataStore store) throws IOException { //Its job is to read the JSON files and put their contents back into the corresponding Maps and Lists.
         store.clear();
 
         List<TemperaturePolicy> policies = loadList("policies.json", new TypeReference<>() {});
@@ -83,7 +84,7 @@ public class FileStorageService {
 
         List<Vehicle> vehicles = loadList("vehicles.json", new TypeReference<>() {});
         if (vehicles != null) {
-            vehicles.forEach(v -> {
+            vehicles.forEach(v -> {  
                 store.getVehicles().put(v.getVehicleId(), v);
                 if (v.getHomeWarehouseId() != null) {
                     store.getWarehouseInventories().computeIfAbsent(v.getHomeWarehouseId(), WarehouseInventory::new).addVehicle(v.getVehicleId());
@@ -133,6 +134,11 @@ public class FileStorageService {
         List<TemperatureExcursion> excursions = loadList("excursions.json", new TypeReference<>() {});
         if (excursions != null) {
             store.getExcursions().addAll(excursions);
+        }
+
+        List<SensorFaultEvent> faultEvents = loadList("sensor_faults.json", new TypeReference<>() {});
+        if (faultEvents != null) {
+            faultEvents.forEach(store::addSensorFaultEvent);
         }
 
         List<ShipmentEvent> events = loadList("events.json", new TypeReference<>() {});

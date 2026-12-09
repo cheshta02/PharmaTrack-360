@@ -11,6 +11,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 public class TemperatureMonitor {
+    public static final double MIN_PHYSICAL_SENSOR_TEMP = -200.0;
+    public static final double MAX_PHYSICAL_SENSOR_TEMP = 150.0;
+
     private final InMemoryDataStore dataStore;
     private final CrateService crateService;
     private final SensorService sensorService;
@@ -18,12 +21,18 @@ public class TemperatureMonitor {
     private final ProductService productService;
     private final TemperaturePolicyService policyService;
     private final ExcursionDetector excursionDetector;
+    private SensorHealthMonitor sensorHealthMonitor;
 
     private final ConcurrentHashMap<String, TemperatureStatus> currentCrateStatus = new ConcurrentHashMap<>();
     private final List<Consumer<TemperatureExcursion>> excursionListeners = new CopyOnWriteArrayList<>();
 
     public TemperatureMonitor(InMemoryDataStore dataStore, CrateService crateService, SensorService sensorService, ProductBatchService batchService, ProductService productService, TemperaturePolicyService policyService,
      ExcursionDetector excursionDetector) {
+        this(dataStore, crateService, sensorService, batchService, productService, policyService, excursionDetector, null);
+    }
+
+    public TemperatureMonitor(InMemoryDataStore dataStore, CrateService crateService, SensorService sensorService, ProductBatchService batchService, ProductService productService, TemperaturePolicyService policyService,
+     ExcursionDetector excursionDetector, SensorHealthMonitor sensorHealthMonitor) {
         this.dataStore = dataStore;
         this.crateService = crateService;
         this.sensorService = sensorService;
@@ -31,6 +40,11 @@ public class TemperatureMonitor {
         this.productService = productService;
         this.policyService = policyService;
         this.excursionDetector = excursionDetector;
+        this.sensorHealthMonitor = sensorHealthMonitor;
+    }
+
+    public void setSensorHealthMonitor(SensorHealthMonitor sensorHealthMonitor) {
+        this.sensorHealthMonitor = sensorHealthMonitor;
     }
 
     public void addExcursionListener(Consumer<TemperatureExcursion> listener) {
@@ -39,14 +53,56 @@ public class TemperatureMonitor {
         }
     }
 
+    /**
+     * Processes a raw string payload from a sensor, validating format before numeric temperature evaluation.
+     */
+    public TemperatureReading processRawReading(String sensorId, String crateId, String rawPayload, LocalDateTime timestamp) {
+        LocalDateTime ts = timestamp != null ? timestamp : LocalDateTime.now();
+        if (rawPayload == null || rawPayload.trim().isEmpty()) {
+            return recordInvalidReading(sensorId, crateId, Double.NaN, "NULL_OR_EMPTY", ts);
+        }
+        String trimmed = rawPayload.trim();
+        try {
+            double parsed = Double.parseDouble(trimmed);
+            if (!isValidSensorNumericValue(parsed)) {
+                return recordInvalidReading(sensorId, crateId, Double.NaN, trimmed, ts);
+            }
+            return processReading(sensorId, crateId, parsed, ts);
+        } catch (NumberFormatException ex) {
+            return recordInvalidReading(sensorId, crateId, Double.NaN, trimmed, ts);
+        }
+    }
+
+    public boolean isValidSensorNumericValue(double temperature) {
+        return Double.isFinite(temperature)
+                && temperature >= MIN_PHYSICAL_SENSOR_TEMP
+                && temperature <= MAX_PHYSICAL_SENSOR_TEMP;
+    }
+
     public TemperatureReading processReading(String sensorId, String crateId, double temperature, LocalDateTime timestamp) {
         if (timestamp == null) {
             timestamp = LocalDateTime.now();
         }
 
+        if (!isValidSensorNumericValue(temperature)) {
+            return recordInvalidReading(sensorId, crateId, temperature, String.valueOf(temperature), timestamp);
+        }
+
         Sensor sensor = sensorService.findSensorById(sensorId).orElse(null);
         if (sensor != null) {
-            sensor.recordReading(timestamp);
+            if (sensor.getStatus() == SensorStatus.FAULTY) {
+                TemperatureReading unavailable = new TemperatureReading(
+                        IdGenerator.nextId("RDG"), sensorId, crateId, timestamp, temperature,
+                        TemperatureStatus.SENSOR_UNAVAILABLE, String.valueOf(temperature));
+                dataStore.getReadings().add(unavailable);
+                return unavailable;
+            }
+            if (sensorHealthMonitor != null) {
+                sensorHealthMonitor.reportValidCommunication(sensorId, timestamp);
+            } else {
+                sensor.recordReading(timestamp);
+            }
+            sensor.setLastReadingTime(timestamp);
         }
 
         Crate crate = crateService.findCrateById(crateId).orElse(null);
@@ -96,6 +152,20 @@ public class TemperatureMonitor {
         });
 
         return reading;
+    }
+
+    private TemperatureReading recordInvalidReading(String sensorId, String crateId, double temperature, String rawValue, LocalDateTime timestamp) {
+        TemperatureReading invalidReading = new TemperatureReading(
+                IdGenerator.nextId("RDG"), sensorId, crateId, timestamp, temperature,
+                TemperatureStatus.INVALID_READING, rawValue);
+        dataStore.getReadings().add(invalidReading);
+        if (crateId != null) {
+            currentCrateStatus.put(crateId, TemperatureStatus.INVALID_READING);
+        }
+        if (sensorHealthMonitor != null) {
+            sensorHealthMonitor.reportInvalidOutput(sensorId, rawValue, timestamp);
+        }
+        return invalidReading;
     }
 
     public TemperatureStatus getCurrentCrateStatus(String crateId) {

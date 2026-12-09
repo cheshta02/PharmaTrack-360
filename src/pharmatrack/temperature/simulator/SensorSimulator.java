@@ -23,13 +23,14 @@ public class SensorSimulator {
     });
 
     private ScheduledFuture<?> scheduledTask;
-    private final Random random = new Random(42); 
+    private final Random random = new Random(42);
     private boolean running = false;
 
     private final ConcurrentHashMap<String, Double> temperatureOverrides = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Double> gradualTrends = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Integer> trendRemainingCycles = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Boolean> invalidOutputSensors = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Boolean> communicationLossSensors = new ConcurrentHashMap<>();
 
     public SensorSimulator(InMemoryDataStore dataStore, TemperatureMonitor temperatureMonitor, SensorHealthMonitor sensorHealthMonitor, ProductService productService, TemperaturePolicyService policyService) {
         this.dataStore = dataStore;
@@ -74,11 +75,16 @@ public class SensorSimulator {
                 if (sensor == null) continue;
 
                 if (sensor.getStatus() == SensorStatus.FAULTY) {
-                    continue; 
+                    continue;
+                }
+
+                if (Boolean.TRUE.equals(communicationLossSensors.get(sensorId))) {
+                    // Sensor stopped transmitting heartbeats and readings
+                    continue;
                 }
 
                 if (Boolean.TRUE.equals(invalidOutputSensors.get(sensorId))) {
-                    temperatureMonitor.processReading(sensorId, crate.getCrateId(), 9999.0, now);
+                    temperatureMonitor.processRawReading(sensorId, crate.getCrateId(), "ERR_CORRUPT_FRAME", now);
                     continue;
                 }
 
@@ -147,14 +153,32 @@ public class SensorSimulator {
     }
 
     public void injectSensorFailure(String sensorId) {
-        Sensor s = dataStore.getSensors().get(sensorId);
-        if (s != null) {
-            s.setStatus(SensorStatus.FAULTY);
-        }
+        sensorHealthMonitor.markSensorFaulty(sensorId, "Simulated hardware failure on sensor " + sensorId);
     }
 
     public void injectInvalidOutput(String sensorId) {
         invalidOutputSensors.put(sensorId, true);
+    }
+
+    public void clearInvalidOutput(String sensorId) {
+        invalidOutputSensors.remove(sensorId);
+    }
+
+    public void simulateCommunicationFailure(String sensorId, boolean immediateTimeout) {
+        Sensor s = dataStore.getSensors().get(sensorId);
+        if (s != null) {
+            communicationLossSensors.put(sensorId, true);
+            if (immediateTimeout) {
+                s.setLastHeartbeatTime(LocalDateTime.now().minusSeconds(s.getTimeoutSeconds() + 5));
+                sensorHealthMonitor.evaluateAllSensors();
+            }
+        }
+    }
+
+    public void restoreCommunication(String sensorId) {
+        communicationLossSensors.remove(sensorId);
+        invalidOutputSensors.remove(sensorId);
+        sensorHealthMonitor.reportValidCommunication(sensorId, LocalDateTime.now());
     }
 
     public void injectNormal(String crateId) {
@@ -163,10 +187,12 @@ public class SensorSimulator {
         trendRemainingCycles.remove(crateId);
         Crate c = dataStore.getCrates().get(crateId);
         if (c != null && c.getAssignedSensorId() != null) {
-            invalidOutputSensors.remove(c.getAssignedSensorId());
-            Sensor s = dataStore.getSensors().get(c.getAssignedSensorId());
-            if (s != null) {
-                s.setStatus(SensorStatus.ACTIVE);
+            String sensorId = c.getAssignedSensorId();
+            invalidOutputSensors.remove(sensorId);
+            communicationLossSensors.remove(sensorId);
+            Sensor s = dataStore.getSensors().get(sensorId);
+            if (s != null && s.getStatus() == SensorStatus.INACTIVE) {
+                sensorHealthMonitor.reportValidCommunication(sensorId, LocalDateTime.now());
             }
         }
     }
