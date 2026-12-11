@@ -108,7 +108,16 @@ public class ProductBatch {
     }
 
     public boolean isExpired() {
-        return LocalDate.now().isAfter(expiryDate);
+        return isExpiredOn(LocalDate.now());
+    }
+
+    public boolean isExpiredOn(LocalDate referenceDate) {
+        LocalDate ref = referenceDate != null ? referenceDate : LocalDate.now();
+        return ref.isAfter(expiryDate);
+    }
+
+    public boolean isEligibleForPartialAllocation() {
+        return !blocked && !isExpired() && getAvailableQuantity() > 0;
     }
 
     public boolean isEligibleForAllocation(int requestedQty) {

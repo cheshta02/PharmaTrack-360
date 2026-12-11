@@ -2,7 +2,6 @@ package pharmatrack.logistics.tracking;
 
 import pharmatrack.logistics.model.Route;
 import pharmatrack.logistics.model.RouteCheckpoint;
-import pharmatrack.logistics.model.Shipment;
 import pharmatrack.logistics.model.VehicleTrip;
 import pharmatrack.storage.InMemoryDataStore;
 

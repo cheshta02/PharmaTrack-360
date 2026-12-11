@@ -14,6 +14,7 @@ public class TemperatureReading {
     private final LocalDateTime timestamp;
     private final double temperature;
     private final TemperatureStatus status;
+    private final String rawValue;
 
     @JsonCreator
     public TemperatureReading(
@@ -22,13 +23,20 @@ public class TemperatureReading {
             @JsonProperty("crateId") String crateId,
             @JsonProperty("timestamp") LocalDateTime timestamp,
             @JsonProperty("temperature") double temperature,
-            @JsonProperty("status") TemperatureStatus status) {
+            @JsonProperty("status") TemperatureStatus status,
+            @JsonProperty("rawValue") String rawValue) {
         this.readingId = InputValidator.requireNonEmpty(readingId, "Reading ID");
         this.sensorId = InputValidator.requireNonEmpty(sensorId, "Sensor ID");
         this.crateId = InputValidator.requireNonEmpty(crateId, "Crate ID");
         this.timestamp = timestamp != null ? timestamp : LocalDateTime.now();
         this.temperature = temperature;
         this.status = status != null ? status : TemperatureStatus.NORMAL;
+        this.rawValue = rawValue;
+    }
+
+    public TemperatureReading(String readingId, String sensorId, String crateId, LocalDateTime timestamp,
+                              double temperature, TemperatureStatus status) {
+        this(readingId, sensorId, crateId, timestamp, temperature, status, null);
     }
 
     public String getReadingId() {
@@ -55,6 +63,10 @@ public class TemperatureReading {
         return status;
     }
 
+    public String getRawValue() {
+        return rawValue;
+    }
+
     public boolean isValid() {
         return status != TemperatureStatus.INVALID_READING && status != TemperatureStatus.SENSOR_UNAVAILABLE;
     }
@@ -73,6 +85,9 @@ public class TemperatureReading {
 
     @Override
     public String toString() {
-        return String.format("[%s] Reading %s: Crate %s, Sensor %s -> %.2f°C (%s)", timestamp, readingId, crateId, sensorId, temperature, status);
+        String tempStr = (Double.isNaN(temperature) || Double.isInfinite(temperature))
+                ? (rawValue != null ? rawValue : "INVALID")
+                : String.format("%.2f°C", temperature);
+        return String.format("[%s] Reading %s: Crate %s, Sensor %s -> %s (%s)", timestamp, readingId, crateId, sensorId, tempStr, status);
     }
 }

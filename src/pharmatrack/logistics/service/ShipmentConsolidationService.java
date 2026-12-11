@@ -83,7 +83,6 @@ public class ShipmentConsolidationService {
                     .orElse(LocalDateTime.now().plusDays(1));
 
             if (candidateShipments.size() > 2) {
-                // If more than 2 stops might jeopardize emergency, flag or evaluate
             }
         }
 

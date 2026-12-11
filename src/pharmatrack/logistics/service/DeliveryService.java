@@ -41,7 +41,9 @@ public class DeliveryService {
         shipment.transitionStatus(ShipmentStatus.DELIVERED);
         shipment.setDeliveryTime(deliveryTime);
 
-        if (shipment.getBatchId() != null) {
+        if (!shipment.getBatchAllocations().isEmpty()) {
+            batchService.deductBatchAllocations(shipment.getBatchAllocations());
+        } else if (shipment.getBatchId() != null) {
             batchService.deductBatchStock(shipment.getBatchId(), shipment.getRequiredQuantity());
         }
 

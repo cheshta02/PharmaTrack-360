@@ -63,8 +63,6 @@ public class SensorHealthMonitor {
     public synchronized void evaluateSensorHealth(Sensor sensor, LocalDateTime evaluationTime) {
         if (sensor == null) return;
         LocalDateTime evalTime = evaluationTime != null ? evaluationTime : LocalDateTime.now();
-
-        // Explicitly FAULTY sensors must not be overwritten automatically
         if (sensor.getStatus() == SensorStatus.FAULTY) {
             ensureUnresolvedFaultRecorded(sensor, SensorFaultCategory.HARDWARE_FAULT,
                     "Sensor " + sensor.getSensorId() + " is in FAULTY state awaiting maintenance reset.", evalTime);
@@ -96,17 +94,13 @@ public class SensorHealthMonitor {
             recoverFromInactive(sensor, evalTime);
         }
     }
-
-    /**
-     * Called when valid communication (heartbeat or valid reading) arrives for a sensor.
-     */
     public synchronized void reportValidCommunication(String sensorId, LocalDateTime timestamp) {
         Sensor sensor = dataStore.getSensors().get(sensorId);
         if (sensor == null) return;
         LocalDateTime ts = timestamp != null ? timestamp : LocalDateTime.now();
 
         if (sensor.getStatus() == SensorStatus.FAULTY) {
-            // Explicitly FAULTY sensors require a maintenance reset before returning to ACTIVE
+
             return;
         }
 
@@ -119,10 +113,6 @@ public class SensorHealthMonitor {
             recoverFromInactive(sensor, ts);
         }
     }
-
-    /**
-     * Called when a sensor produces null, non-finite, malformed, or physically impossible output.
-     */
     public synchronized void reportInvalidOutput(String sensorId, String rawDetail, LocalDateTime timestamp) {
         Sensor sensor = dataStore.getSensors().get(sensorId);
         if (sensor == null) return;
@@ -164,11 +154,6 @@ public class SensorHealthMonitor {
                 : reason.trim();
         raiseSensorFault(sensor, SensorFaultCategory.HARDWARE_FAULT, desc, now);
     }
-
-    /**
-     * Maintenance reset action required for FAULTY sensors (also works for INACTIVE sensors).
-     * Does NOT automatically clear inspection flags on affected shipments.
-     */
     public synchronized void resetFaultySensor(String sensorId, String operatorName, String maintenanceNote) {
         Sensor sensor = dataStore.getSensors().get(sensorId);
         if (sensor == null) {
@@ -215,10 +200,6 @@ public class SensorHealthMonitor {
             recordSystemEvent(evt);
         }
     }
-
-    /**
-     * Operator reviews and acknowledges a sensor fault (and optionally clears the shipment inspection flag).
-     */
     public synchronized SensorFaultEvent acknowledgeFault(String faultId, String operatorName, boolean clearShipmentInspection) {
         SensorFaultEvent target = dataStore.getSensorFaultEvents().stream()
                 .filter(f -> f.getFaultId().equals(faultId))
@@ -311,7 +292,6 @@ public class SensorHealthMonitor {
     }
 
     private void raiseSensorFault(Sensor sensor, SensorFaultCategory category, String description, LocalDateTime when) {
-        // Deduplication: do not spam repeated unresolved fault events of the same category
         boolean alreadyUnresolvedSameCategory = dataStore.getSensorFaultEvents().stream()
                 .anyMatch(f -> sensor.getSensorId().equals(f.getSensorId())
                         && !f.isResolved()
@@ -319,9 +299,6 @@ public class SensorHealthMonitor {
         if (alreadyUnresolvedSameCategory) {
             return;
         }
-
-        // If transitioning from COMMUNICATION_LOSS or INVALID_OUTPUT to a severe fault (FAULTY),
-        // supersede the earlier preliminary unresolved alert cleanly.
         if (category == SensorFaultCategory.REPEATED_INVALID_OUTPUT || category == SensorFaultCategory.HARDWARE_FAULT) {
             for (SensorFaultEvent prev : dataStore.getSensorFaultEvents()) {
                 if (sensor.getSensorId().equals(prev.getSensorId())

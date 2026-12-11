@@ -3,7 +3,6 @@ package pharmatrack.integration;
 import pharmatrack.common.util.IdGenerator;
 import pharmatrack.logistics.model.Shipment;
 import pharmatrack.logistics.model.ShipmentEvent;
-import pharmatrack.logistics.model.VehicleTrip;
 import pharmatrack.storage.InMemoryDataStore;
 import pharmatrack.temperature.model.Crate;
 import pharmatrack.temperature.model.TemperatureExcursion;
@@ -29,7 +28,30 @@ public class TemperatureShipmentBridge {
     }
 
     private void initBridge() {
-        temperatureMonitor.addExcursionListener(this::handleExcursionEvent);
+        temperatureMonitor.addExcursionListener(this::handleExcursionEvent);   //It registers a function that should be called when an excursion occurs.
+    }
+
+    public void rebuildFromStore() {
+        shipmentExcursions.clear();
+        tripExcursions.clear();
+        for (TemperatureExcursion exc : dataStore.getExcursions()) {
+            String crateId = exc.getCrateId();
+            String shipmentId = exc.getShipmentId();
+            String tripId = exc.getTripId();
+            if (shipmentId == null || tripId == null) {
+                Crate crate = dataStore.getCrates().get(crateId);
+                if (crate != null) {
+                    if (shipmentId == null) shipmentId = crate.getCurrentShipmentId();
+                    if (tripId == null) tripId = crate.getCurrentTripId();
+                }
+            }
+            if (shipmentId != null) {
+                shipmentExcursions.computeIfAbsent(shipmentId, k -> new CopyOnWriteArrayList<>()).add(exc);
+            }
+            if (tripId != null) {
+                tripExcursions.computeIfAbsent(tripId, k -> new CopyOnWriteArrayList<>()).add(exc);
+            }
+        }
     }
 
     private void handleExcursionEvent(TemperatureExcursion excursion) {

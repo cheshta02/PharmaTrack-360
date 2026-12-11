@@ -25,7 +25,10 @@ public class Shipment {
     private final LocalDateTime registrationTime;
     private LocalDateTime deliveryTime;
     private final List<String> allocatedCrateIds = new ArrayList<>();
+    private final List<BatchAllocation> batchAllocations = new ArrayList<>();
     private String assignedTripId;
+    private boolean inspectionRequired;
+    private String inspectionReason;
 
     @JsonCreator
     public Shipment(
@@ -45,7 +48,10 @@ public class Shipment {
             @JsonProperty("registrationTime") LocalDateTime registrationTime,
             @JsonProperty("deliveryTime") LocalDateTime deliveryTime,
             @JsonProperty("allocatedCrateIds") List<String> allocatedCrateIds,
-            @JsonProperty("assignedTripId") String assignedTripId) {
+            @JsonProperty("batchAllocations") List<BatchAllocation> batchAllocations,
+            @JsonProperty("assignedTripId") String assignedTripId,
+            @JsonProperty("inspectionRequired") boolean inspectionRequired,
+            @JsonProperty("inspectionReason") String inspectionReason) {
         this.shipmentId = InputValidator.requireNonEmpty(shipmentId, "Shipment ID");
         this.orderRef = InputValidator.requireNonEmpty(orderRef, "Order Reference");
         this.destinationCity = InputValidator.requireNonEmpty(destinationCity, "Destination City");
@@ -64,13 +70,18 @@ public class Shipment {
         if (allocatedCrateIds != null) {
             this.allocatedCrateIds.addAll(allocatedCrateIds);
         }
+        if (batchAllocations != null) {
+            this.batchAllocations.addAll(batchAllocations);
+        }
         this.assignedTripId = assignedTripId;
+        this.inspectionRequired = inspectionRequired;
+        this.inspectionReason = inspectionReason;
     }
 
-    public Shipment(String shipmentId, String orderRef, String destinationCity, double destLat, double destLon, String productId,     String batchId, int requiredQuantity, int requiredCrates, ShipmentPriority priority, LocalDateTime expectedDeliveryDeadline) {
+    public Shipment(String shipmentId, String orderRef, String destinationCity, double destLat, double destLon, String productId, String batchId, int requiredQuantity, int requiredCrates, ShipmentPriority priority, LocalDateTime expectedDeliveryDeadline) {
         this(shipmentId, orderRef, destinationCity, destLat, destLon, productId, batchId, requiredQuantity,
                 requiredCrates, priority, expectedDeliveryDeadline, null, ShipmentStatus.PENDING,
-                LocalDateTime.now(), null, null, null);
+                LocalDateTime.now(), null, null, null, null, false, null);
     }
 
     public String getShipmentId() {
@@ -164,12 +175,49 @@ public class Shipment {
         }
     }
 
+    public List<BatchAllocation> getBatchAllocations() {
+        return Collections.unmodifiableList(batchAllocations);
+    }
+
+    public synchronized void setBatchAllocations(List<BatchAllocation> allocations) {
+        this.batchAllocations.clear();
+        if (allocations != null && !allocations.isEmpty()) {
+            this.batchAllocations.addAll(allocations);
+            this.batchId = allocations.get(0).getBatchId();
+        } else {
+            this.batchId = null;
+        }
+    }
+
+    public int getTotalAllocatedQuantity() {
+        if (!batchAllocations.isEmpty()) {
+            return batchAllocations.stream().mapToInt(BatchAllocation::getQuantity).sum();
+        }
+        return batchId != null ? requiredQuantity : 0;
+    }
+
     public String getAssignedTripId() {
         return assignedTripId;
     }
 
     public void setAssignedTripId(String assignedTripId) {
         this.assignedTripId = assignedTripId;
+    }
+
+    public boolean isInspectionRequired() {
+        return inspectionRequired;
+    }
+
+    public void setInspectionRequired(boolean inspectionRequired) {
+        this.inspectionRequired = inspectionRequired;
+    }
+
+    public String getInspectionReason() {
+        return inspectionReason;
+    }
+
+    public void setInspectionReason(String inspectionReason) {
+        this.inspectionReason = inspectionReason;
     }
 
     public synchronized void transitionStatus(ShipmentStatus newStatus) {
@@ -211,10 +259,17 @@ public class Shipment {
 
     @Override
     public String toString() {
-        return String.format("%s (%s) -> %s [Priority: %s, Product: %s, Batch: %s, Qty: %d, Crates: %d, Status: %s, Source: %s, Trip: %s]",
+        String batchDisplay;
+        if (batchAllocations.size() > 1) {
+            batchDisplay = batchAllocations.stream().map(a -> a.getBatchId() + ":" + a.getQuantity()).reduce((a, b) -> a + "," + b).orElse("Unassigned");
+        } else {
+            batchDisplay = batchId != null ? batchId : "Unassigned";
+        }
+        String inspectionTag = inspectionRequired ? " [INSPECTION REQUIRED]" : "";
+        return String.format("%s (%s) -> %s [Priority: %s, Product: %s, Batch: %s, Qty: %d, Crates: %d, Status: %s, Source: %s, Trip: %s]%s",
                 shipmentId, orderRef, destinationCity, priority, productId,
-                batchId != null ? batchId : "Unassigned", requiredQuantity, requiredCrates,
+                batchDisplay, requiredQuantity, requiredCrates,
                 status, sourceWarehouseId != null ? sourceWarehouseId : "Unselected",
-                assignedTripId != null ? assignedTripId : "None");
+                assignedTripId != null ? assignedTripId : "None", inspectionTag);
     }
 }

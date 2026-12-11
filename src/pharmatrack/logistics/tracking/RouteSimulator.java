@@ -5,7 +5,6 @@ import pharmatrack.common.util.IdGenerator;
 import pharmatrack.logistics.model.*;
 import pharmatrack.logistics.service.CrateReturnService;
 import pharmatrack.logistics.service.DeliveryService;
-import pharmatrack.logistics.service.TripService;
 import pharmatrack.logistics.service.VehicleService;
 import pharmatrack.storage.InMemoryDataStore;
 

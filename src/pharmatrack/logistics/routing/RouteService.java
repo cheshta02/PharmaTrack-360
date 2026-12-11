@@ -6,7 +6,6 @@ import pharmatrack.logistics.model.Route;
 import pharmatrack.logistics.model.RouteCheckpoint;
 import pharmatrack.logistics.model.Shipment;
 import pharmatrack.logistics.model.Warehouse;
-import pharmatrack.storage.InMemoryDataStore;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -67,11 +66,11 @@ public class RouteService {
             double prevLon = sourceCoords[1];
             for (double[] pt : waypoints.subList(1, waypoints.size())) {
                 double crowFlies = CheckpointGenerator.haversineDistanceKm(prevLat, prevLon, pt[0], pt[1]);
-                distanceKm += (crowFlies * 1.25); // Road winding factor
+                distanceKm += (crowFlies * 1.25); 
                 prevLat = pt[0];
                 prevLon = pt[1];
             }
-            durationMinutes = (distanceKm / 60.0) * 60.0; // Assuming 60 km/h average road speed
+            durationMinutes = (distanceKm / 60.0) * 60.0; 
 
             geometryCoordinates.add(sourceCoords);
             for (double[] pt : waypoints.subList(1, waypoints.size())) {

@@ -1,11 +1,38 @@
 [
   {
-    "timestamp": "2026-11-25T17:48:38.781387100",
+    "timestamp": "2026-11-27T10:01:30.169804200",
+    "crateId": null,
+    "tripId": "TRP001",
     "shipmentId": null,
-    "crateId": "CR005",
-    "tripId": null,
-    "description": "TEMPERATURE EXCURSION ALERT on Crate CR005: 30.00°C is ABOVE_RANGE permitted range [-90.0°C to -50.0°C] (Batch: N/A, Shipment: N/A, Trip: N/A)",
-    "eventType": "TemperatureExcursionEvent",
+    "eventType": "CheckpointReachedEvent",
+    "description": "Trip TRP001 reached checkpoint [1/21]: Delhi Central Distribution Hub (Departure Hub)",
     "eventId": "EVT001"
+  },
+  {
+    "timestamp": "2026-11-27T10:06:34.514807400",
+    "crateId": null,
+    "tripId": "TRP001",
+    "shipmentId": null,
+    "eventType": "CheckpointReachedEvent",
+    "description": "Trip TRP001 reached checkpoint [2/21]: Waypoint @ ~30 km",
+    "eventId": "EVT002"
+  },
+  {
+    "timestamp": "2026-11-27T10:08:43.695735300",
+    "crateId": null,
+    "tripId": "TRP001",
+    "shipmentId": null,
+    "eventType": "ShipmentDelayEvent",
+    "description": "DELAY DETECTED on Trip TRP001 at checkpoint 'Waypoint @ ~60 km': Delayed by 29 mins (Expected: 10:58:58.797067900, Simulated: 11:27:58.797067900). Affected shipments: SH001, SH006",
+    "eventId": "EVT003"
+  },
+  {
+    "timestamp": "2026-11-27T10:08:43.695735300",
+    "crateId": null,
+    "tripId": "TRP001",
+    "shipmentId": null,
+    "eventType": "CheckpointReachedEvent",
+    "description": "Trip TRP001 reached checkpoint [3/21]: Waypoint @ ~60 km",
+    "eventId": "EVT004"
   }
 ]

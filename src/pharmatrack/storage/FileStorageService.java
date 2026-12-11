@@ -45,7 +45,7 @@ public class FileStorageService {
         saveList("events.json", new ArrayList<>(store.getEvents()));
     }
 
-    public void loadAll(InMemoryDataStore store) throws IOException { //Its job is to read the JSON files and put their contents back into the corresponding Maps and Lists.
+    public void loadAll(InMemoryDataStore store) throws IOException { 
         store.clear();
 
         List<TemperaturePolicy> policies = loadList("policies.json", new TypeReference<>() {});

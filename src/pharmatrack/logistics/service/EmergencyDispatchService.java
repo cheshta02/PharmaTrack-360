@@ -71,23 +71,27 @@ public class EmergencyDispatchService {
 
         Warehouse sourceWh = eval.getSelectedWarehouse();
         ProductBatch batch = eval.getSelectedBatch();
-        shipment.setSourceWarehouseId(sourceWh.getWarehouseId());
-        shipment.setBatchId(batch.getBatchId());
+        List<BatchAllocation> reservedAllocations = Collections.emptyList();
 
         try {
-            batchService.reserveBatchStock(batch.getBatchId(), shipment.getRequiredQuantity());
+            reservedAllocations = batchService.allocateStockFEFO(
+                    sourceWh.getWarehouseId(), shipment.getProductId(), shipment.getRequiredQuantity());
+            shipment.setSourceWarehouseId(sourceWh.getWarehouseId());
+            shipment.setBatchAllocations(reservedAllocations);
         } catch (Exception ex) {
             return new EmergencyDispatchResult(false, shipment, sourceWh, batch, null, null,
-                "[EMERGENCY ALERT] Failed to reserve batch stock: " + ex.getMessage());
+                "[EMERGENCY ALERT] Failed to reserve FEFO batch stock: " + ex.getMessage());
         }
 
-        TemperaturePolicy policy = policyService.findPolicyById( productService.findProductById(shipment.getProductId()).get().getPolicyId()).get();
+        TemperaturePolicy policy = policyService.findPolicyById(productService.findProductById(shipment.getProductId()).get().getPolicyId()).get();
 
         List<Crate> allocatedCrates;
         try {
             allocatedCrates = crateAllocationService.allocateCratesForShipment(shipment, policy);
         } catch (Exception ex) {
-            batchService.releaseBatchStock(batch.getBatchId(), shipment.getRequiredQuantity());
+            batchService.releaseBatchAllocations(reservedAllocations);
+            shipment.setBatchAllocations(Collections.emptyList());
+            shipment.setSourceWarehouseId(null);
             return new EmergencyDispatchResult(false, shipment, sourceWh, batch, null, null,
                 "[EMERGENCY ALERT] Failed to allocate compatible crates: " + ex.getMessage());
         }
@@ -97,13 +101,16 @@ public class EmergencyDispatchService {
             vehicle = vehicleAllocationService.allocateVehicleForTrip(sourceWh.getWarehouseId(), allocatedCrates);
         } catch (Exception ex) {
             crateAllocationService.releaseAllocatedCrates(shipment);
-            batchService.releaseBatchStock(batch.getBatchId(), shipment.getRequiredQuantity());
+            batchService.releaseBatchAllocations(reservedAllocations);
+            shipment.setBatchAllocations(Collections.emptyList());
+            shipment.setSourceWarehouseId(null);
             return new EmergencyDispatchResult(false, shipment, sourceWh, batch, allocatedCrates, null,
                 "[EMERGENCY ALERT] No available vehicle at " + sourceWh.getWarehouseId() + ": " + ex.getMessage());
         }
 
         shipment.transitionStatus(ShipmentStatus.ALLOCATED);
-        String successMsg = String.format("Emergency shipment %s successfully allocated resources at %s with Vehicle %s and %d crates.", shipment.getShipmentId(), sourceWh.getCity(), vehicle.getVehicleId(), allocatedCrates.size());
+        String successMsg = String.format("Emergency shipment %s successfully allocated resources at %s (FEFO batches: %d) with Vehicle %s and %d crates.",
+                shipment.getShipmentId(), sourceWh.getCity(), reservedAllocations.size(), vehicle.getVehicleId(), allocatedCrates.size());
 
         return new EmergencyDispatchResult(true, shipment, sourceWh, batch, allocatedCrates, vehicle, successMsg);
     }

@@ -52,10 +52,6 @@ public class TemperatureMonitor {
             excursionListeners.add(listener);
         }
     }
-
-    /**
-     * Processes a raw string payload from a sensor, validating format before numeric temperature evaluation.
-     */
     public TemperatureReading processRawReading(String sensorId, String crateId, String rawPayload, LocalDateTime timestamp) {
         LocalDateTime ts = timestamp != null ? timestamp : LocalDateTime.now();
         if (rawPayload == null || rawPayload.trim().isEmpty()) {

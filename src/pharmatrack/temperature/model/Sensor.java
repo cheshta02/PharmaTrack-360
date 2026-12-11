@@ -15,6 +15,7 @@ public class Sensor {
     private LocalDateTime lastReadingTime;
     private LocalDateTime lastHeartbeatTime;
     private long timeoutSeconds;
+    private int consecutiveInvalidReadings;
 
     @JsonCreator
     public Sensor(
@@ -24,7 +25,8 @@ public class Sensor {
             @JsonProperty("status") SensorStatus status,
             @JsonProperty("lastReadingTime") LocalDateTime lastReadingTime,
             @JsonProperty("lastHeartbeatTime") LocalDateTime lastHeartbeatTime,
-            @JsonProperty("timeoutSeconds") long timeoutSeconds) {
+            @JsonProperty("timeoutSeconds") long timeoutSeconds,
+            @JsonProperty("consecutiveInvalidReadings") int consecutiveInvalidReadings) {
         this.sensorId = InputValidator.requireNonEmpty(sensorId, "Sensor ID");
         this.crateId = crateId;
         this.sensorType = (sensorType == null || sensorType.trim().isEmpty()) ? "IoT-BLE-Thermometer" : sensorType.trim();
@@ -32,10 +34,16 @@ public class Sensor {
         this.lastReadingTime = lastReadingTime;
         this.lastHeartbeatTime = lastHeartbeatTime != null ? lastHeartbeatTime : LocalDateTime.now();
         this.timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : 60;
+        this.consecutiveInvalidReadings = Math.max(0, consecutiveInvalidReadings);
+    }
+
+    public Sensor(String sensorId, String crateId, String sensorType, SensorStatus status,
+                  LocalDateTime lastReadingTime, LocalDateTime lastHeartbeatTime, long timeoutSeconds) {
+        this(sensorId, crateId, sensorType, status, lastReadingTime, lastHeartbeatTime, timeoutSeconds, 0);
     }
 
     public Sensor(String sensorId, String crateId, String sensorType) {
-        this(sensorId, crateId, sensorType, SensorStatus.ACTIVE, null, LocalDateTime.now(), 60);
+        this(sensorId, crateId, sensorType, SensorStatus.ACTIVE, null, LocalDateTime.now(), 60, 0);
     }
 
     public String getSensorId() {
@@ -90,16 +98,35 @@ public class Sensor {
         this.timeoutSeconds = timeoutSeconds;
     }
 
+    public int getConsecutiveInvalidReadings() {
+        return consecutiveInvalidReadings;
+    }
+
+    public void setConsecutiveInvalidReadings(int consecutiveInvalidReadings) {
+        this.consecutiveInvalidReadings = Math.max(0, consecutiveInvalidReadings);
+    }
+
+    public int incrementInvalidReadings() {
+        return ++this.consecutiveInvalidReadings;
+    }
+
+    public void resetInvalidReadings() {
+        this.consecutiveInvalidReadings = 0;
+    }
+
     public void recordReading(LocalDateTime timestamp) {
-        this.lastReadingTime = timestamp;
-        this.lastHeartbeatTime = timestamp;
+        LocalDateTime ts = timestamp != null ? timestamp : LocalDateTime.now();
+        this.lastReadingTime = ts;
+        this.lastHeartbeatTime = ts;
+        this.consecutiveInvalidReadings = 0;
         if (this.status != SensorStatus.FAULTY) {
             this.status = SensorStatus.ACTIVE;
         }
     }
 
     public void recordHeartbeat(LocalDateTime timestamp) {
-        this.lastHeartbeatTime = timestamp;
+        LocalDateTime ts = timestamp != null ? timestamp : LocalDateTime.now();
+        this.lastHeartbeatTime = ts;
         if (this.status != SensorStatus.FAULTY) {
             this.status = SensorStatus.ACTIVE;
         }
