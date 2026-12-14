@@ -1,21 +1,20 @@
 package pharmatrack.ui;
 
 import pharmatrack.common.util.InputValidator;
+import pharmatrack.db.DatabaseStorageService;
 import pharmatrack.logistics.model.*;
 import pharmatrack.logistics.service.*;
 import pharmatrack.logistics.tracking.RouteSimulator;
 import pharmatrack.logistics.tracking.ShipmentTracker;
 import pharmatrack.storage.InMemoryDataStore;
 import pharmatrack.temperature.model.Crate;
-import pharmatrack.temperature.model.TemperaturePolicy;
+import pharmatrack.temperature.model.ProductBatch;
 import pharmatrack.temperature.service.ProductBatchService;
 import pharmatrack.temperature.service.ProductService;
 import pharmatrack.temperature.service.TemperaturePolicyService;
 
 import java.time.LocalDateTime;
 import java.util.*;
-
-
 
 public class LogisticsMenu {
     private final InMemoryDataStore dataStore;
@@ -35,6 +34,7 @@ public class LogisticsMenu {
     private final ProductService productService;
     private final TemperaturePolicyService policyService;
     private final ProductBatchService batchService;
+    private final DatabaseStorageService dbStorage;
 
     public LogisticsMenu(InMemoryDataStore dataStore,
                          WarehouseService warehouseService,
@@ -53,6 +53,30 @@ public class LogisticsMenu {
                          ProductService productService,
                          TemperaturePolicyService policyService,
                          ProductBatchService batchService) {
+        this(dataStore, warehouseService, inventoryService, vehicleService, shipmentService,
+                warehouseSelectionService, crateAllocationService, vehicleAllocationService,
+                emergencyDispatchService, consolidationService, tripService, routeSimulator,
+                shipmentTracker, crateReturnService, productService, policyService, batchService, null);
+    }
+
+    public LogisticsMenu(InMemoryDataStore dataStore,
+                         WarehouseService warehouseService,
+                         WarehouseInventoryService inventoryService,
+                         VehicleService vehicleService,
+                         ShipmentService shipmentService,
+                         WarehouseSelectionService warehouseSelectionService,
+                         CrateAllocationService crateAllocationService,
+                         VehicleAllocationService vehicleAllocationService,
+                         EmergencyDispatchService emergencyDispatchService,
+                         ShipmentConsolidationService consolidationService,
+                         TripService tripService,
+                         RouteSimulator routeSimulator,
+                         ShipmentTracker shipmentTracker,
+                         CrateReturnService crateReturnService,
+                         ProductService productService,
+                         TemperaturePolicyService policyService,
+                         ProductBatchService batchService,
+                         DatabaseStorageService dbStorage) {
         this.dataStore = dataStore;
         this.warehouseService = warehouseService;
         this.inventoryService = inventoryService;
@@ -70,6 +94,7 @@ public class LogisticsMenu {
         this.productService = productService;
         this.policyService = policyService;
         this.batchService = batchService;
+        this.dbStorage = dbStorage;
     }
 
     public void display(Scanner scanner) {
@@ -81,17 +106,18 @@ public class LogisticsMenu {
             System.out.println(" 2. View Vehicle Fleet Availability");
             System.out.println(" 3. Register Customer Shipment Order");
             System.out.println(" 4. View Pending Shipments (Priority Queue)");
-            System.out.println(" 5. Evaluate Feasible Warehouse for Shipment");
-            System.out.println(" 6. Plan Emergency Dispatch");
+            System.out.println(" 5. Evaluate Feasible Warehouse & Allocate (FEFO)");
+            System.out.println(" 6. Plan Emergency Dispatch (FEFO)");
             System.out.println(" 7. Consolidate Shipments into Vehicle Trip");
             System.out.println(" 8. Dispatch Vehicle Trip");
             System.out.println(" 9. Advance Route Simulation (Step-by-Step)");
             System.out.println(" 10. Inject Route Delay Alert");
             System.out.println(" 11. Process Crate Return & Inspection");
+            System.out.println(" 12. Cancel Shipment & Release FEFO Stock");
             System.out.println(" 0. Back to Main Menu");
             System.out.println("========================================================");
 
-            int choice = InputValidator.readInt(scanner, "Select option", 0, 11);
+            int choice = InputValidator.readInt(scanner, "Select option", 0, 12);
             switch (choice) {
                 case 1 -> handleViewWarehouses();
                 case 2 -> handleViewVehicles();
@@ -104,6 +130,7 @@ public class LogisticsMenu {
                 case 9 -> handleAdvanceSimulation(scanner);
                 case 10 -> handleInjectDelay(scanner);
                 case 11 -> handleCrateReturn(scanner);
+                case 12 -> handleCancelShipment(scanner);
                 case 0 -> { return; }
             }
         }
@@ -124,7 +151,8 @@ public class LogisticsMenu {
         System.out.println("-----------------------------------------------------------------------------------");
         for (Vehicle v : list) {
             System.out.printf("%-10s %-16s %-10s %-12d %-10s %-18s\n",
-                    v.getVehicleId(), v.getRegistrationNumber(), v.getHomeWarehouseId(), v.getMaxCrateCapacity(), v.getStatus(), 
+                    v.getVehicleId(), v.getRegistrationNumber(), v.getHomeWarehouseId(),
+                    v.getMaxCrateCapacity(), v.getStatus(),
                     v.getCurrentTripId() != null ? v.getCurrentTripId() : "None");
         }
     }
@@ -151,9 +179,10 @@ public class LogisticsMenu {
             LocalDateTime deadline = LocalDateTime.now().plusDays(deadlineDays);
 
             Shipment shipment = shipmentService.registerShipment(
-                shId.isEmpty() ? null : shId, orderRef, destCity, 0, 0,
-                prodId, null, qty, crates, priority, deadline);
+                    shId.isEmpty() ? null : shId, orderRef, destCity, 0, 0,
+                    prodId, null, qty, crates, priority, deadline);
 
+            if (dbStorage != null) dbStorage.saveShipment(shipment);
             System.out.println("  [+] Success: Shipment registered -> " + shipment);
         } catch (Exception e) {
             System.out.println("  [!] Error: " + e.getMessage());
@@ -173,13 +202,14 @@ public class LogisticsMenu {
         System.out.println("-----------------------------------------------------------------------------------------------");
         for (Shipment s : pending) {
             System.out.printf("%-10s %-12s %-15s %-10s %-10s %-8d %-8d %-15s\n",
-                s.getShipmentId(), s.getOrderRef(), s.getDestinationCity(), s.getPriority(), s.getProductId(), 
-                s.getRequiredQuantity(), s.getRequiredCrates(), s.getExpectedDeliveryDeadline().toLocalDate());
+                    s.getShipmentId(), s.getOrderRef(), s.getDestinationCity(),
+                    s.getPriority(), s.getProductId(), s.getRequiredQuantity(), s.getRequiredCrates(),
+                    s.getExpectedDeliveryDeadline().toLocalDate());
         }
     }
 
     private void handleEvaluateFeasibleWarehouse(Scanner scanner) {
-        System.out.println("\n--- Evaluate Feasible Source Warehouse ---");
+        System.out.println("\n--- Evaluate Feasible Source Warehouse (FEFO) ---");
         String sId = InputValidator.readString(scanner, "Shipment ID", false);
         Shipment s = shipmentService.findShipmentById(sId).orElse(null);
         if (s == null) {
@@ -187,32 +217,36 @@ public class LogisticsMenu {
             return;
         }
 
-        var result = warehouseSelectionService.selectFeasibleWarehouse( s.getDestinationCity(), s.getProductId(), s.getRequiredQuantity(), s.getRequiredCrates(), s.getExpectedDeliveryDeadline());
+        var result = warehouseSelectionService.selectFeasibleWarehouse(
+                s.getDestinationCity(), s.getProductId(), s.getRequiredQuantity(),
+                s.getRequiredCrates(), s.getExpectedDeliveryDeadline());
 
-        System.out.println("\n--- Feasibility Evaluation Logs ---");
+        System.out.println("\n--- Feasibility Evaluation Logs (FEFO) ---");
         for (String log : result.getEvaluationLogs()) {
             System.out.println("  " + log);
         }
 
         if (result.isFeasible()) {
-            System.out.println("\nDo you want to allocate this warehouse and reserve stock? (1: Yes, 2: No)");
+            System.out.println("\nDo you want to allocate this warehouse and reserve FEFO stock? (1: Yes, 2: No)");
             int opt = InputValidator.readInt(scanner, "Choice", 1, 2);
             if (opt == 1) {
-                s.setSourceWarehouseId(result.getSelectedWarehouse().getWarehouseId());
-                s.setBatchId(result.getSelectedBatch().getBatchId());
-                batchService.reserveBatchStock(result.getSelectedBatch().getBatchId(), s.getRequiredQuantity());
-
-                var prod = productService.findProductById(s.getProductId()).get();
-                var pol = policyService.findPolicyById(prod.getPolicyId()).get();
-                crateAllocationService.allocateCratesForShipment(s, pol);
-                s.transitionStatus(ShipmentStatus.ALLOCATED);
-                System.out.println("  [+] Shipment " + sId + " successfully allocated to " + result.getSelectedWarehouse().getCity());
+                try {
+                    var allocatedResult = shipmentService.allocateShipmentWithFEFO(
+                            sId, warehouseSelectionService, crateAllocationService, productService, policyService);
+                    if (dbStorage != null && dbStorage.isDbActive()) {
+                        persistShipmentAllocation(s, null);
+                    }
+                    System.out.println("  [+] Shipment " + sId + " allocated at " + allocatedResult.getSelectedWarehouse().getCity()
+                            + " -> Batches: " + s.getBatchAllocations());
+                } catch (Exception e) {
+                    System.out.println("  [!] Allocation failed (rolled back cleanly): " + e.getMessage());
+                }
             }
         }
     }
 
     private void handleEmergencyDispatch(Scanner scanner) {
-        System.out.println("\n--- Execute Emergency Dispatch ---");
+        System.out.println("\n--- Execute Emergency Dispatch (FEFO) ---");
         String sId = InputValidator.readString(scanner, "Emergency Shipment ID", false);
         Shipment s = shipmentService.findShipmentById(sId).orElse(null);
         if (s == null) {
@@ -223,9 +257,19 @@ public class LogisticsMenu {
         var result = emergencyDispatchService.planEmergencyDispatch(s);
         System.out.println("\nResult: " + result.message);
         if (result.success) {
-            VehicleTrip trip = tripService.createTrip(result.sourceWarehouse.getWarehouseId(), List.of(s), result.vehicle);
-            tripService.dispatchTrip(trip.getTripId());
-            System.out.println("  [+] Emergency Trip " + trip.getTripId() + " dispatched successfully!");
+            if (dbStorage != null && dbStorage.isDbActive()) {
+                persistShipmentAllocation(s, result.vehicle);
+            }
+            System.out.println("Do you want to create and dispatch the emergency vehicle trip immediately? (1: Yes, 2: No)");
+            int opt = InputValidator.readInt(scanner, "Choice", 1, 2);
+            if (opt == 1) {
+                VehicleTrip trip = tripService.createTrip(result.sourceWarehouse.getWarehouseId(), List.of(s), result.vehicle);
+                tripService.dispatchTrip(trip.getTripId());
+                if (dbStorage != null && dbStorage.isDbActive()) {
+                    persistTripState(trip);
+                }
+                System.out.println("  [+] Emergency Trip " + trip.getTripId() + " dispatched successfully!");
+            }
         }
     }
 
@@ -248,16 +292,23 @@ public class LogisticsMenu {
         System.out.println("\nConsolidation Evaluation: " + res.reason);
 
         if (res.eligible) {
-            try {
-                List<Crate> allCrates = new ArrayList<>();
-                for (String cId : res.allCrateIds) {
-                    dataStore.getCrates().computeIfPresent(cId, (k, c) -> { allCrates.add(c); return c; });
+            System.out.println("Do you want to allocate a vehicle and create the consolidated trip? (1: Yes, 2: No)");
+            int opt = InputValidator.readInt(scanner, "Choice", 1, 2);
+            if (opt == 1) {
+                try {
+                    List<Crate> allCrates = new ArrayList<>();
+                    for (String cId : res.allCrateIds) {
+                        dataStore.getCrates().computeIfPresent(cId, (k, c) -> { allCrates.add(c); return c; });
+                    }
+                    Vehicle vehicle = vehicleAllocationService.allocateVehicleForTrip(res.sourceWarehouseId, allCrates);
+                    VehicleTrip trip = tripService.createTrip(res.sourceWarehouseId, candidateShipments, vehicle);
+                    if (dbStorage != null && dbStorage.isDbActive()) {
+                        persistTripState(trip);
+                    }
+                    System.out.println("  [+] Consolidated Trip created successfully: " + trip.getTripId());
+                } catch (Exception e) {
+                    System.out.println("  [!] Error: " + e.getMessage());
                 }
-                Vehicle vehicle = vehicleAllocationService.allocateVehicleForTrip(res.sourceWarehouseId, allCrates);
-                VehicleTrip trip = tripService.createTrip(res.sourceWarehouseId, candidateShipments, vehicle);
-                System.out.println("  [+] Consolidated Trip created successfully: " + trip.getTripId());
-            } catch (Exception e) {
-                System.out.println("  [!] Error: " + e.getMessage());
             }
         }
     }
@@ -267,6 +318,9 @@ public class LogisticsMenu {
         String tripId = InputValidator.readString(scanner, "Trip ID (e.g. TRP001)", false);
         try {
             tripService.dispatchTrip(tripId);
+            if (dbStorage != null && dbStorage.isDbActive()) {
+                tripService.findTripById(tripId).ifPresent(this::persistTripState);
+            }
             System.out.println("  [+] Trip " + tripId + " is now DISPATCHED and in transit!");
         } catch (Exception e) {
             System.out.println("  [!] Dispatch failed: " + e.getMessage());
@@ -278,6 +332,13 @@ public class LogisticsMenu {
         String tripId = InputValidator.readString(scanner, "Trip ID", false);
         try {
             boolean hasNext = routeSimulator.advanceTripStep(tripId);
+            if (dbStorage != null && dbStorage.isDbActive()) {
+                try {
+                    dbStorage.saveAll(dataStore);
+                } catch (Exception dbEx) {
+                    System.err.println("[DB Warning] Failed to sync simulation step: " + dbEx.getMessage());
+                }
+            }
             System.out.println("\n" + shipmentTracker.generateTripTrackingReport(tripId));
             if (!hasNext) {
                 System.out.println("  [*] Trip has reached all checkpoints and completed full delivery and vehicle return!");
@@ -300,9 +361,82 @@ public class LogisticsMenu {
         String crateId = InputValidator.readString(scanner, "Crate ID", false);
         try {
             crateReturnService.processCrateInspection(crateId);
+            if (dbStorage != null && dbStorage.isDbActive()) {
+                dataStore.getCrates().computeIfPresent(crateId, (k, c) -> {
+                    dbStorage.saveCrate(c);
+                    return c;
+                });
+            }
             System.out.println("  [+] Crate " + crateId + " processed and returned to AVAILABLE status.");
         } catch (Exception e) {
             System.out.println("  [!] Return processing failed: " + e.getMessage());
         }
+    }
+
+    private void handleCancelShipment(Scanner scanner) {
+        System.out.println("\n--- Cancel Shipment & Release FEFO Stock ---");
+        String sId = InputValidator.readString(scanner, "Shipment ID to cancel", false);
+        try {
+            Shipment s = shipmentService.findShipmentById(sId).orElse(null);
+            List<BatchAllocation> prevAllocs = s != null ? new ArrayList<>(s.getBatchAllocations()) : List.of();
+            String prevBatch = s != null ? s.getBatchId() : null;
+            List<String> prevCrates = s != null ? new ArrayList<>(s.getAllocatedCrateIds()) : List.of();
+
+            shipmentService.cancelShipment(sId);
+
+            if (dbStorage != null && dbStorage.isDbActive() && s != null) {
+                List<ProductBatch> touchedBatches = new ArrayList<>();
+                for (BatchAllocation a : prevAllocs) {
+                    batchService.findBatchById(a.getBatchId()).ifPresent(touchedBatches::add);
+                }
+                if (touchedBatches.isEmpty() && prevBatch != null) {
+                    batchService.findBatchById(prevBatch).ifPresent(touchedBatches::add);
+                }
+                List<Crate> touchedCrates = new ArrayList<>();
+                for (String cId : prevCrates) {
+                    Crate c = dataStore.getCrates().get(cId);
+                    if (c != null) touchedCrates.add(c);
+                }
+                dbStorage.saveShipmentAllocationTransaction(s, touchedBatches, touchedCrates, null);
+            }
+            System.out.println("  [+] Shipment " + sId + " cancelled and reserved stock/crates released.");
+        } catch (Exception e) {
+            System.out.println("  [!] Cancel failed: " + e.getMessage());
+        }
+    }
+
+    private void persistShipmentAllocation(Shipment s, Vehicle vehicle) {
+        try {
+            List<ProductBatch> touchedBatches = new ArrayList<>();
+            for (BatchAllocation a : s.getBatchAllocations()) {
+                batchService.findBatchById(a.getBatchId()).ifPresent(touchedBatches::add);
+            }
+            if (touchedBatches.isEmpty() && s.getBatchId() != null) {
+                batchService.findBatchById(s.getBatchId()).ifPresent(touchedBatches::add);
+            }
+            List<Crate> touchedCrates = new ArrayList<>();
+            for (String cId : s.getAllocatedCrateIds()) {
+                Crate c = dataStore.getCrates().get(cId);
+                if (c != null) touchedCrates.add(c);
+            }
+            dbStorage.saveShipmentAllocationTransaction(s, touchedBatches, touchedCrates, vehicle);
+        } catch (Exception e) {
+            System.err.println("[DB Warning] Could not save shipment allocation: " + e.getMessage());
+        }
+    }
+
+    private void persistTripState(VehicleTrip trip) {
+        List<Shipment> shipments = new ArrayList<>();
+        for (String sId : trip.getShipmentIds()) {
+            Shipment s = dataStore.getShipments().get(sId);
+            if (s != null) shipments.add(s);
+        }
+        List<Crate> crates = new ArrayList<>();
+        for (String cId : trip.getCrateIds()) {
+            Crate c = dataStore.getCrates().get(cId);
+            if (c != null) crates.add(c);
+        }
+        Vehicle v = dataStore.getVehicles().get(trip.getVehicleId());
+        dbStorage.saveTripTransaction(trip, shipments, crates, v);
     }
 }
