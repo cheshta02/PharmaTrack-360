@@ -2,16 +2,9 @@ package pharmatrack.db.dao;
 
 import pharmatrack.db.JdbcUtils;
 import pharmatrack.logistics.model.ShipmentEvent;
-import pharmatrack.temperature.model.SensorFaultCategory;
-import pharmatrack.temperature.model.SensorFaultEvent;
-import pharmatrack.temperature.model.TemperatureExcursion;
-import pharmatrack.temperature.model.TemperatureReading;
-import pharmatrack.temperature.model.TemperatureStatus;
+import pharmatrack.temperature.model.*;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 

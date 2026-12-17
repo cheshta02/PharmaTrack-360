@@ -1,19 +1,10 @@
 package pharmatrack.db.dao;
 
 import pharmatrack.db.JdbcUtils;
-import pharmatrack.logistics.model.BatchAllocation;
-import pharmatrack.logistics.model.Shipment;
-import pharmatrack.logistics.model.ShipmentPriority;
-import pharmatrack.logistics.model.ShipmentStatus;
+import pharmatrack.logistics.model.*;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.sql.*;
+import java.util.*;
 
 public class ShipmentDao {
     private static final String UPSERT_SQL = """
@@ -74,8 +65,7 @@ public class ShipmentDao {
         }
         List<BatchAllocation> allocations = shipment.getBatchAllocations();
         if (allocations.isEmpty() && shipment.getBatchId() != null && shipment.getSourceWarehouseId() != null
-                && (shipment.getStatus() == ShipmentStatus.ALLOCATED
-                || shipment.getStatus() == ShipmentStatus.IN_TRANSIT
+                && (shipment.getStatus() == ShipmentStatus.ALLOCATED || shipment.getStatus() == ShipmentStatus.IN_TRANSIT
                 || shipment.getStatus() == ShipmentStatus.DELIVERED)) {
             allocations = List.of(new BatchAllocation(
                     shipment.getBatchId(), shipment.getSourceWarehouseId(), shipment.getRequiredQuantity()));
@@ -179,8 +169,7 @@ public class ShipmentDao {
         try (PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
-                map.computeIfAbsent(rs.getString("shipment_id"), k -> new ArrayList<>())
-                        .add(rs.getString("crate_id"));
+                map.computeIfAbsent(rs.getString("shipment_id"), k -> new ArrayList<>()).add(rs.getString("crate_id"));
             }
         }
         return map;

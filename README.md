@@ -180,16 +180,6 @@ db.username=your_mysql_username
 db.password=your_mysql_password
 ```
 
-Do not commit real database passwords. The application also supports environment-variable overrides:
-
-| Environment variable        | Purpose             |
-| --------------------------- | ------------------- |
-| `PHARMATRACK_DB_URL`      | JDBC connection URL |
-| `PHARMATRACK_DB_USER`     | MySQL username      |
-| `PHARMATRACK_DB_PASSWORD` | MySQL password      |
-
-Environment variables take precedence over values in `config/db.properties`.
-
 ### 4. Compile the application
 
 Run these commands from the project root.
@@ -274,4 +264,4 @@ Select `0` to exit the application.
 
 ## Author
 
-java -cp "out;lib\mysql-connector-j-9.7.0.jar" pharmatrack.MainDeveloped by [Cheshta Singal](https://github.com/cheshta02)
+Developed by [Cheshta Singal](https://github.com/cheshta02)

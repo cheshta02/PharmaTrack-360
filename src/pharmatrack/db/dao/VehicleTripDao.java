@@ -3,24 +3,10 @@ package pharmatrack.db.dao;
 import pharmatrack.db.JdbcUtils;
 import pharmatrack.json.ObjectMapper;
 import pharmatrack.json.TypeReference;
-import pharmatrack.logistics.model.CheckpointStatus;
-import pharmatrack.logistics.model.Route;
-import pharmatrack.logistics.model.RouteCheckpoint;
-import pharmatrack.logistics.model.Shipment;
-import pharmatrack.logistics.model.TripStatus;
-import pharmatrack.logistics.model.VehicleTrip;
+import pharmatrack.logistics.model.*;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.sql.*;
+import java.util.*;
 
 public class VehicleTripDao {
     private static final ObjectMapper JSON = new ObjectMapper();

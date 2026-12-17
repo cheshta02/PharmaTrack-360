@@ -6,15 +6,11 @@ import pharmatrack.logistics.model.*;
 import pharmatrack.storage.InMemoryDataStore;
 import pharmatrack.temperature.model.*;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.Collection;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
 
 public class DatabaseStorageService {
     private static final Pattern ID_NUM_PATTERN = Pattern.compile("^([A-Za-z]+)(\\d+)$");
@@ -81,17 +77,14 @@ public class DatabaseStorageService {
             for (ProductBatch b : batchDao.findAll(conn)) {
                 store.getBatches().put(b.getBatchId(), b);
                 if (b.getWarehouseId() != null) {
-                    store.getWarehouseInventories()
-                            .computeIfAbsent(b.getWarehouseId(), WarehouseInventory::new)
-                            .addBatch(b.getBatchId());
+                   store.getWarehouseInventories().computeIfAbsent(b.getWarehouseId(), WarehouseInventory::new).addBatch(b.getBatchId());
                 }
             }
             for (Vehicle v : vehicleDao.findAll(conn)) {
                 store.getVehicles().put(v.getVehicleId(), v);
                 if (v.getHomeWarehouseId() != null) {
-                    store.getWarehouseInventories()
-                            .computeIfAbsent(v.getHomeWarehouseId(), WarehouseInventory::new)
-                            .addVehicle(v.getVehicleId());
+                    store.getWarehouseInventories().computeIfAbsent(v.getHomeWarehouseId(), WarehouseInventory::new).addVehicle(
+                    v.getVehicleId());
                 }
             }
             List<Shipment> shipments = shipmentDao.findAll(conn);
@@ -99,27 +92,24 @@ public class DatabaseStorageService {
                 store.getShipments().put(s.getShipmentId(), s);
                 if (s.getStatus() == ShipmentStatus.PENDING && s.getSourceWarehouseId() != null) {
                     store.getWarehouseInventories()
-                            .computeIfAbsent(s.getSourceWarehouseId(), WarehouseInventory::new)
-                            .addPendingShipment(s.getShipmentId());
+                        .computeIfAbsent(s.getSourceWarehouseId(), WarehouseInventory::new)
+                        .addPendingShipment(s.getShipmentId());
                 }
             }
             for (VehicleTrip t : tripDao.findAll(conn, shipments)) {
                 store.getVehicleTrips().put(t.getTripId(), t);
-                if ((t.getStatus() == TripStatus.PLANNED
-                        || t.getStatus() == TripStatus.DISPATCHED
-                        || t.getStatus() == TripStatus.IN_TRANSIT)
-                        && t.getSourceWarehouseId() != null) {
+                if ((t.getStatus() == TripStatus.PLANNED || t.getStatus() == TripStatus.DISPATCHED || 
+                 t.getStatus() == TripStatus.IN_TRANSIT) && t.getSourceWarehouseId() != null) {
                     store.getWarehouseInventories()
-                            .computeIfAbsent(t.getSourceWarehouseId(), WarehouseInventory::new)
-                            .addActiveTrip(t.getTripId());
+                            .computeIfAbsent(t.getSourceWarehouseId(), WarehouseInventory::new).addActiveTrip(t.getTripId());
                 }
             }
             for (Crate c : crateDao.findAll(conn)) {
                 store.getCrates().put(c.getCrateId(), c);
                 if (c.getWarehouseId() != null) {
                     store.getWarehouseInventories()
-                            .computeIfAbsent(c.getWarehouseId(), WarehouseInventory::new)
-                            .addCrate(c.getCrateId());
+                        .computeIfAbsent(c.getWarehouseId(), WarehouseInventory::new)
+                        .addCrate(c.getCrateId());
                 }
             }
             for (Sensor s : sensorDao.findAll(conn)) {
@@ -209,10 +199,6 @@ public class DatabaseStorageService {
         });
     }
 
-    /**
-     * Persists a complete FEFO shipment allocation (batches, crates, optional vehicle, and shipment)
-     * in a single ACID MySQL transaction.
-     */
     public void saveShipmentAllocationTransaction(Shipment shipment, Collection<ProductBatch> modifiedBatches, Collection<Crate> modifiedCrates, Vehicle vehicle) throws SQLException {
         if (!dbActive) return;
         connectionManager.executeInTransaction(conn -> {
@@ -348,12 +334,9 @@ public class DatabaseStorageService {
         if (id == null) return;
         Matcher m = ID_NUM_PATTERN.matcher(id.trim());
         if (m.matches()) {
-            try {
-                String prefix = m.group(1);
-                int num = Integer.parseInt(m.group(2));
-                IdGenerator.setSequenceMinimum(prefix, num);
-            } catch (NumberFormatException ignored) {
-            }
+            String prefix = m.group(1);
+            int num = Integer.parseInt(m.group(2));
+            IdGenerator.setSequenceMinimum(prefix, num);           
         }
     }
 }

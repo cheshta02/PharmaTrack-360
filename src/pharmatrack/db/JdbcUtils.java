@@ -1,17 +1,9 @@
 package pharmatrack.db;
 
-import java.sql.Date;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Timestamp;
-import java.sql.Types;
+import java.sql.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-/**
- * Small helper methods for null-safe JDBC parameter binding and ResultSet extraction.
- */
 public final class JdbcUtils {
     private JdbcUtils() {
     }

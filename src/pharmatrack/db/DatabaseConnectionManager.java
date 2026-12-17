@@ -1,17 +1,9 @@
 package pharmatrack.db;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
+import java.sql.*;
 
-/**
- * Manages Core JDBC connections and explicit SQL transactions for MySQL 8.x.
- */
 public class DatabaseConnectionManager {
     private static final String MYSQL_DRIVER_CLASS = "com.mysql.cj.jdbc.Driver";
-
     private final DatabaseConfig config;
     private boolean driverLoaded = false;
 
@@ -29,9 +21,7 @@ public class DatabaseConnectionManager {
             Class.forName(MYSQL_DRIVER_CLASS);
             driverLoaded = true;
         } catch (ClassNotFoundException e) {
-            throw new SQLException(
-                    "MySQL Connector/J driver not found on classpath. Pass mysql-connector-j-*.jar via -cp when running Java.",
-                    e);
+            throw new SQLException("MySQL Connector/J driver not found on classpath. Pass mysql-connector-j-*.jar via -cp when running Java.",e);
         }
     }
 
@@ -44,9 +34,9 @@ public class DatabaseConnectionManager {
     }
 
     public boolean testConnection() {
-        try (Connection conn = getConnection();
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery("SELECT 1")) {
+        try (Connection conn = getConnection(); 
+            Statement stmt = conn.createStatement(); 
+            ResultSet rs = stmt.executeQuery("SELECT 1")) {
             return rs.next();
         } catch (SQLException e) {
             return false;
@@ -79,10 +69,7 @@ public class DatabaseConnectionManager {
                 }
                 throw ex;
             } finally {
-                try {
-                    conn.setAutoCommit(previousAutoCommit);
-                } catch (SQLException ignored) {
-                }
+                conn.setAutoCommit(previousAutoCommit);               
             }
         }
     }

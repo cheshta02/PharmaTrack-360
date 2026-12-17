@@ -4,15 +4,8 @@ import pharmatrack.db.JdbcUtils;
 import pharmatrack.logistics.model.Vehicle;
 import pharmatrack.logistics.model.VehicleStatus;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.sql.*;
+import java.util.*;
 
 public class VehicleDao {
     private static final String UPSERT_SQL = """

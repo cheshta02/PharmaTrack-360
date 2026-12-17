@@ -4,10 +4,7 @@ import pharmatrack.db.JdbcUtils;
 import pharmatrack.temperature.model.Crate;
 import pharmatrack.temperature.model.CrateStatus;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -46,8 +43,7 @@ public class CrateDao {
     public List<Crate> findAll(Connection conn) throws SQLException {
         List<Crate> list = new ArrayList<>();
         String sql = "SELECT crate_id, min_temp_capability, max_temp_capability, capacity_liters, warehouse_id, assigned_sensor_id, status, current_trip_id, current_shipment_id FROM crates";
-        try (PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
+        try (PreparedStatement ps = conn.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 list.add(new Crate(
                         rs.getString("crate_id"),

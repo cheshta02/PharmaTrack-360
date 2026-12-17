@@ -9,15 +9,10 @@ import pharmatrack.logistics.service.*;
 import pharmatrack.logistics.tracking.RouteSimulator;
 import pharmatrack.logistics.tracking.ShipmentDelayDetector;
 import pharmatrack.logistics.tracking.ShipmentTracker;
-import pharmatrack.storage.DataBootstrapper;
-import pharmatrack.storage.FileStorageService;
-import pharmatrack.storage.InMemoryDataStore;
+import pharmatrack.storage.*;
 import pharmatrack.temperature.service.*;
 import pharmatrack.temperature.simulator.SensorSimulator;
-import pharmatrack.ui.LogisticsMenu;
-import pharmatrack.ui.MainMenu;
-import pharmatrack.ui.ReportMenu;
-import pharmatrack.ui.TemperatureMenu;
+import pharmatrack.ui.*;
 
 import java.io.File;
 import java.util.Scanner;
@@ -78,7 +73,7 @@ public class Main {
         DataBootstrapper bootstrapper = new DataBootstrapper(dataStore, warehouseService, vehicleService, policyService,
         productService, batchService, crateService, sensorService);
 
-        // Initialize MySQL JDBC storage as primary persistent store
+        // Initialize  JDBC 
         DatabaseConfig dbConfig = DatabaseConfig.load();
         DatabaseConnectionManager dbConnManager = new DatabaseConnectionManager(dbConfig);
         DatabaseStorageService dbStorage = new DatabaseStorageService(dbConnManager);
@@ -88,10 +83,10 @@ public class Main {
         // Wire live persistence hooks so expiry alerts and sensor faults write through to MySQL
         expiryService.setEventPersistenceHook(dbStorage::saveEvent);
         sensorHealthMonitor.setPersistenceHooks(
-                dbStorage::saveSensorFault,
-                dbStorage::saveEvent,
-                dbStorage::saveShipment,
-                dbStorage::saveSensor
+            dbStorage::saveSensorFault,
+            dbStorage::saveEvent,
+            dbStorage::saveShipment,
+            dbStorage::saveSensor
         );
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -104,21 +99,18 @@ public class Main {
             }
         }, "PharmaTrack-ShutdownHook"));
 
-        TemperatureMenu temperatureMenu = new TemperatureMenu(
-                dataStore, productService, policyService, batchService, crateService,
-                sensorService, sensorSimulator, temperatureStats, expiryService, sensorHealthMonitor, dbStorage);
+        TemperatureMenu temperatureMenu = new TemperatureMenu(dataStore, productService, policyService, batchService, crateService,
+        sensorService, sensorSimulator, temperatureStats, expiryService, sensorHealthMonitor, dbStorage);
         LogisticsMenu logisticsMenu = new LogisticsMenu(
                 dataStore, warehouseService, warehouseInventoryService, vehicleService, shipmentService,
                 warehouseSelectionService, crateAllocationService, vehicleAllocationService, emergencyDispatchService,
                 consolidationService, tripService, routeSimulator, shipmentTracker, crateReturnService,
                 productService, policyService, batchService, dbStorage);
-        ReportMenu reportMenu = new ReportMenu(
-                dataStore, temperatureStats, sensorHealthMonitor, warehouseService,
-                warehouseInventoryService, shipmentTracker, bridge, expiryService);
+        ReportMenu reportMenu = new ReportMenu(dataStore, temperatureStats, sensorHealthMonitor, warehouseService,
+        warehouseInventoryService, shipmentTracker, bridge, expiryService);
 
-        MainMenu mainMenu = new MainMenu(
-                dataStore, temperatureMenu, logisticsMenu, reportMenu, fileStorageService,
-                warehouseService, warehouseInventoryService, vehicleService, dbStorage, bridge, expiryService);
+        MainMenu mainMenu = new MainMenu(dataStore, temperatureMenu, logisticsMenu, reportMenu, fileStorageService,
+        warehouseService, warehouseInventoryService, vehicleService, dbStorage, bridge, expiryService);
 
         try (Scanner scanner = new Scanner(System.in)) {
             mainMenu.run(scanner);
@@ -126,12 +118,7 @@ public class Main {
     }
 
     private static void initializePersistence(
-            InMemoryDataStore dataStore,
-            FileStorageService fileStorageService,
-            DataBootstrapper bootstrapper,
-            DatabaseStorageService dbStorage,
-            TemperatureShipmentBridge bridge,
-            ExpiryManagementService expiryService) {
+        InMemoryDataStore dataStore, FileStorageService fileStorageService, DataBootstrapper bootstrapper, DatabaseStorageService dbStorage, TemperatureShipmentBridge bridge, ExpiryManagementService expiryService) {
 
         File warehouseFile = new File("data/warehouses.json");
 
@@ -157,7 +144,7 @@ public class Main {
                 return;
             } catch (Exception e) {
                 System.err.println("[DB Warning] MySQL connected, but initialization/load failed: " + e.getMessage());
-                System.err.println("[DB Warning] Make sure you executed sql/schema.sql in MySQL Workbench. Falling back to JSON/bootstrap.");
+                System.err.println("[DB Warning] Make sure you executed sql/schema.sql in MySQL Workbench.Falling back to JSON/bootstrap");
                 dbStorage.setDbActive(false);
             }
         } else {
